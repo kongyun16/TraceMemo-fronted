@@ -14,7 +14,13 @@ const route = useRoute()
 const router = useRouter()
 
 const selectedKeys = computed(() =>
-  props.menuItems.filter(({ to }) => route.path === router.resolve(to).path).map(({ key }) => key),
+  props.menuItems
+    .filter(
+      ({ to }) =>
+        route.path === router.resolve(to).path ||
+        (router.resolve(to).path !== '/' && route.path.startsWith(router.resolve(to).path + '/')),
+    )
+    .map(({ key }) => key),
 )
 
 const loginUserStore = useLoginStore()

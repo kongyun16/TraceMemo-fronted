@@ -120,6 +120,11 @@ h1 {
 }
 :deep(.tips a) {
   margin-left: 6px;
+  color: #0958d9;
+}
+:deep(.tips a:hover),
+:deep(.tips a:focus-visible) {
+  text-decoration: underline;
 }
 @media (max-width: 480px) {
   .auth-card {
