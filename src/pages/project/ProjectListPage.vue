@@ -97,7 +97,7 @@ onMounted(load)
       </div>
       <a-button type="primary" @click="startCreate">创建项目</a-button>
     </div>
-    <a-form layout="inline" class="query-form" @finish="search">
+    <a-form layout="inline" class="query-form" @submit.prevent="search">
       <a-form-item label="项目名称"
         ><a-input v-model:value="query.projectName" allow-clear
       /></a-form-item>

@@ -32,9 +32,6 @@ const account = reactive({ userAccount: '' })
 const canManage = computed(
   () => project.value?.projectRole === 'manager' && project.value?.status === 'active',
 )
-const managerCount = computed(
-  () => members.value.filter((member) => member.projectRole === 'manager').length,
-)
 const memberQuery = reactive({ keyword: '', projectRole: undefined as string | undefined })
 const appliedMemberQuery = reactive({ ...memberQuery })
 const memberCurrent = ref(1)
@@ -223,7 +220,7 @@ onMounted(load)
               >添加成员</a-button
             ></template
           >
-          <a-form layout="inline" style="gap: 16px 0; margin-bottom: 24px" @finish="searchMembers">
+          <a-form layout="inline" style="gap: 16px 0; margin-bottom: 24px" @submit.prevent="searchMembers">
             <a-form-item label="账号或昵称"
               ><a-input v-model:value="memberQuery.keyword" allow-clear
             /></a-form-item>
@@ -314,7 +311,7 @@ onMounted(load)
                     @confirm="changeRole(record)"
                     ><a-button
                       type="link"
-                      :disabled="busy || (record.projectRole === 'manager' && managerCount <= 1)"
+                      :disabled="busy"
                       >{{ record.projectRole === 'manager' ? '设为成员' : '设为经理' }}</a-button
                     ></a-popconfirm
                   >
@@ -326,7 +323,7 @@ onMounted(load)
                     ><a-button
                       type="link"
                       danger
-                      :disabled="busy || (record.projectRole === 'manager' && managerCount <= 1)"
+                      :disabled="busy"
                       >移除</a-button
                     ></a-popconfirm
                   >
