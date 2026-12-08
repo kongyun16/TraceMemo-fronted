@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import request from '@/request'
-import { watch, computed, onMounted, reactive, ref } from 'vue'
+import { watch, computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { message } from 'ant-design-vue'
 import {
@@ -38,15 +38,6 @@ const memberCurrent = ref(1)
 const memberPageSize = ref(10)
 const memberTotal = ref(0)
 const filteredMembers = computed(() => members.value)
-function searchMembers() {
-  Object.assign(appliedMemberQuery, memberQuery, { keyword: memberQuery.keyword.trim() })
-  memberCurrent.value = 1
-  void load()
-}
-function resetMembers() {
-  Object.assign(memberQuery, { keyword: '', projectRole: undefined })
-  searchMembers()
-}
 const columns = [
   { title: '成员', key: 'userName' },
   { title: '账号', dataIndex: 'userAccount' },
@@ -59,6 +50,7 @@ async function load() {
     await router.replace({ name: 'not-found' })
     return
   }
+  const version = ++requestVersion
   loading.value = true
   failed.value = false
   try {
@@ -78,6 +70,7 @@ async function load() {
         },
       }),
     ])
+    if (version !== requestVersion) return
     if (detail.data.code === 40101 || memberList.data.code === 40101) {
       project.value = undefined
       members.value = []
@@ -93,12 +86,13 @@ async function load() {
       Math.max(1, Math.ceil(memberTotal.value / memberPageSize.value)),
     )
   } catch (error) {
+    if (version !== requestVersion) return
     project.value = undefined
     members.value = []
     failed.value = true
     reportError(error)
   } finally {
-    loading.value = false
+    if (version === requestVersion) loading.value = false
   }
 }
 
@@ -169,8 +163,27 @@ async function removeMember(member: API.ProjectMemberVO) {
 async function archiveProject() {
   await mutate(async () => apiResult((await archive({ id })).data), '项目已归档')
 }
-watch([memberCurrent, memberPageSize], () => {
+let requestVersion = 0
+function applyQuery() {
+  Object.assign(appliedMemberQuery, memberQuery, { keyword: memberQuery.keyword.trim() })
+  if (memberCurrent.value !== 1) {
+    memberCurrent.value = 1
+  } else {
+    void load()
+  }
+}
+watch(
+  () => memberQuery.keyword,
+  (value, previous) => {
+    if (!value.trim() && previous.trim()) applyQuery()
+  },
+)
+watch([() => memberQuery.projectRole, memberPageSize], applyQuery)
+watch(memberCurrent, () => {
   void load()
+})
+onBeforeUnmount(() => {
+  requestVersion++
 })
 onMounted(load)
 </script>
@@ -220,7 +233,7 @@ onMounted(load)
               >添加成员</a-button
             ></template
           >
-          <a-form layout="inline" style="gap: 16px 0; margin-bottom: 24px" @submit.prevent="searchMembers">
+          <a-form layout="inline" style="gap: 16px 0; margin-bottom: 24px">
             <a-form-item label="账号或昵称"
               ><a-input v-model:value="memberQuery.keyword" allow-clear
             /></a-form-item>
@@ -236,19 +249,9 @@ onMounted(load)
                 ]"
             /></a-form-item>
             <a-form-item label="每页数量"
-              ><a-input-number
-                v-model:value="memberPageSize"
-                :min="1"
-                :max="100"
-                :precision="0"
-                @change="memberCurrent = 1"
+              ><a-input-number v-model:value="memberPageSize" :min="1" :max="100" :precision="0"
             /></a-form-item>
-            <a-form-item
-              ><a-space
-                ><a-button type="primary" html-type="submit">搜索</a-button
-                ><a-button @click="resetMembers">重置</a-button></a-space
-              ></a-form-item
-            >
+            <a-form-item><a-button type="primary" @click="applyQuery">搜索</a-button></a-form-item>
           </a-form>
           <a-table
             row-key="id"
@@ -309,23 +312,16 @@ onMounted(load)
                         : '确认设为项目经理？'
                     "
                     @confirm="changeRole(record)"
-                    ><a-button
-                      type="link"
-                      :disabled="busy"
-                      >{{ record.projectRole === 'manager' ? '设为成员' : '设为经理' }}</a-button
-                    ></a-popconfirm
+                    ><a-button type="link" :disabled="busy">{{
+                      record.projectRole === 'manager' ? '设为成员' : '设为经理'
+                    }}</a-button></a-popconfirm
                   >
                   <a-popconfirm
                     ok-text="确认"
                     cancel-text="取消"
                     title="移除后该成员将失去项目访问权限，确认移除？"
                     @confirm="removeMember(record)"
-                    ><a-button
-                      type="link"
-                      danger
-                      :disabled="busy"
-                      >移除</a-button
-                    ></a-popconfirm
+                    ><a-button type="link" danger :disabled="busy">移除</a-button></a-popconfirm
                   >
                 </a-space>
                 <span v-else class="role-note">—</span>

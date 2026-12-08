@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import request from '@/request'
-import { watch, computed, onMounted, ref, reactive } from 'vue'
+import { watch, computed, onMounted, onBeforeUnmount, ref, reactive } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import { createProject as create } from '@/api/projectController'
@@ -25,16 +25,8 @@ const pageSize = ref(10)
 const total = ref(0)
 const filteredProjects = computed(() => projects.value)
 const visibleProjects = computed(() => projects.value)
-function search() {
-  Object.assign(appliedQuery, query, { projectName: query.projectName.trim() })
-  current.value = 1
-  void load()
-}
-function reset() {
-  Object.assign(query, { projectName: '', status: undefined, projectRole: undefined })
-  search()
-}
 async function load() {
+  const version = ++requestVersion
   loading.value = true
   failed.value = false
   try {
@@ -50,13 +42,15 @@ async function load() {
         })
       ).data,
     )
+    if (version !== requestVersion) return
     projects.value = page.records
     total.value = page.totalRow
   } catch (error) {
+    if (version !== requestVersion) return
     failed.value = true
     reportError(error)
   } finally {
-    loading.value = false
+    if (version === requestVersion) loading.value = false
   }
 }
 
@@ -82,8 +76,27 @@ async function submit() {
     saving.value = false
   }
 }
-watch([current, pageSize], () => {
+let requestVersion = 0
+function applyQuery() {
+  Object.assign(appliedQuery, query, { projectName: query.projectName.trim() })
+  if (current.value !== 1) {
+    current.value = 1
+  } else {
+    void load()
+  }
+}
+watch(
+  () => query.projectName,
+  (value, previous) => {
+    if (!value.trim() && previous.trim()) applyQuery()
+  },
+)
+watch([() => query.status, () => query.projectRole, pageSize], applyQuery)
+watch(current, () => {
   void load()
+})
+onBeforeUnmount(() => {
+  requestVersion++
 })
 onMounted(load)
 </script>
@@ -97,7 +110,7 @@ onMounted(load)
       </div>
       <a-button type="primary" @click="startCreate">创建项目</a-button>
     </div>
-    <a-form layout="inline" class="query-form" @submit.prevent="search">
+    <a-form layout="inline" class="query-form">
       <a-form-item label="项目名称"
         ><a-input v-model:value="query.projectName" allow-clear
       /></a-form-item>
@@ -124,19 +137,9 @@ onMounted(load)
           ]"
       /></a-form-item>
       <a-form-item label="每页数量"
-        ><a-input-number
-          v-model:value="pageSize"
-          :min="1"
-          :max="100"
-          :precision="0"
-          @change="current = 1"
+        ><a-input-number v-model:value="pageSize" :min="1" :max="100" :precision="0"
       /></a-form-item>
-      <a-form-item
-        ><a-space
-          ><a-button type="primary" html-type="submit">搜索</a-button
-          ><a-button @click="reset">重置</a-button></a-space
-        ></a-form-item
-      >
+      <a-form-item><a-button type="primary" @click="applyQuery">搜索</a-button></a-form-item>
     </a-form>
     <a-spin :spinning="loading">
       <a-result v-if="failed" status="warning" title="项目加载失败"
