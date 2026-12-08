@@ -9,6 +9,7 @@ const loginUserStore = useLoginStore()
 // key 使用路由路径，便于统一识别管理员菜单。
 const originItems = [
   { key: '/', label: '首页', to: { name: 'home' } },
+  { key: '/projects', label: '我的项目', to: { name: '我的项目' } },
   { key: '/system/health', label: '连接检查', to: { name: 'health' } },
   { key: '/admin/userManage', label: '用户管理', to: { name: '用户管理' } },
 ]
