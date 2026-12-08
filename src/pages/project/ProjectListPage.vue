@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref, reactive } from 'vue'
+import request from '@/request'
+import { watch, computed, onMounted, ref, reactive } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
-import { createProject as create, listMyProjects as list1 } from '@/api/projectController'
+import { createProject as create } from '@/api/projectController'
 import { apiResult, reportError } from '@/utils/apiResult'
 
 const router = useRouter()
@@ -13,11 +14,44 @@ const open = ref(false)
 const saving = ref(false)
 const form = reactive({ projectName: '', description: '' })
 
+const query = reactive({
+  projectName: '',
+  status: undefined as string | undefined,
+  projectRole: undefined as string | undefined,
+})
+const appliedQuery = reactive({ ...query })
+const current = ref(1)
+const pageSize = ref(10)
+const total = ref(0)
+const filteredProjects = computed(() => projects.value)
+const visibleProjects = computed(() => projects.value)
+function search() {
+  Object.assign(appliedQuery, query, { projectName: query.projectName.trim() })
+  current.value = 1
+  void load()
+}
+function reset() {
+  Object.assign(query, { projectName: '', status: undefined, projectRole: undefined })
+  search()
+}
 async function load() {
   loading.value = true
   failed.value = false
   try {
-    projects.value = apiResult((await list1()).data)
+    const page = apiResult(
+      (
+        await request<{
+          code: number
+          message: string
+          data: { records: API.ProjectVO[]; totalRow: number }
+        }>('/project/list/page', {
+          method: 'POST',
+          data: { ...appliedQuery, pageNum: current.value, pageSize: pageSize.value },
+        })
+      ).data,
+    )
+    projects.value = page.records
+    total.value = page.totalRow
   } catch (error) {
     failed.value = true
     reportError(error)
@@ -48,6 +82,9 @@ async function submit() {
     saving.value = false
   }
 }
+watch([current, pageSize], () => {
+  void load()
+})
 onMounted(load)
 </script>
 
@@ -60,13 +97,54 @@ onMounted(load)
       </div>
       <a-button type="primary" @click="startCreate">创建项目</a-button>
     </div>
+    <a-form layout="inline" class="query-form" @finish="search">
+      <a-form-item label="项目名称"
+        ><a-input v-model:value="query.projectName" allow-clear
+      /></a-form-item>
+      <a-form-item label="项目状态"
+        ><a-select
+          v-model:value="query.status"
+          allow-clear
+          placeholder="全部状态"
+          style="width: 140px"
+          :options="[
+            { label: '进行中', value: 'active' },
+            { label: '已归档', value: 'archived' },
+          ]"
+      /></a-form-item>
+      <a-form-item label="我的角色"
+        ><a-select
+          v-model:value="query.projectRole"
+          allow-clear
+          placeholder="全部角色"
+          style="width: 140px"
+          :options="[
+            { label: '项目经理', value: 'manager' },
+            { label: '项目成员', value: 'member' },
+          ]"
+      /></a-form-item>
+      <a-form-item label="每页数量"
+        ><a-input-number
+          v-model:value="pageSize"
+          :min="1"
+          :max="100"
+          :precision="0"
+          @change="current = 1"
+      /></a-form-item>
+      <a-form-item
+        ><a-space
+          ><a-button type="primary" html-type="submit">搜索</a-button
+          ><a-button @click="reset">重置</a-button></a-space
+        ></a-form-item
+      >
+    </a-form>
     <a-spin :spinning="loading">
       <a-result v-if="failed" status="warning" title="项目加载失败"
         ><template #extra><a-button @click="load">重试</a-button></template></a-result
       >
-      <div v-else-if="projects.length" class="project-grid">
+      <div v-else-if="filteredProjects.length" class="project-grid">
         <RouterLink
-          v-for="project in projects"
+          v-for="project in visibleProjects"
           :key="project.id"
           :to="{ name: '项目详情', params: { id: project.id } }"
           class="project-link"
@@ -84,10 +162,22 @@ onMounted(load)
           </a-card>
         </RouterLink>
       </div>
-      <a-empty v-else-if="!loading" description="还没有参与的项目"
+      <a-empty v-else-if="!loading" description="暂无符合条件的项目"
         ><a-button type="primary" @click="startCreate">创建第一个项目</a-button></a-empty
       >
     </a-spin>
+    <a-pagination
+      v-if="filteredProjects.length"
+      v-model:current="current"
+      v-model:page-size="pageSize"
+      :total="total"
+      show-size-changer
+      show-quick-jumper
+      :page-size-options="['10', '20', '50', '100']"
+      :show-total="(total: number) => '共 ' + total + ' 个项目'"
+      style="margin-top: 24px"
+    />
+
     <a-modal
       v-model:open="open"
       title="创建项目"
@@ -120,6 +210,10 @@ onMounted(load)
 </template>
 
 <style scoped>
+.query-form {
+  gap: 16px 0;
+  margin-bottom: 24px;
+}
 .page-toolbar {
   display: flex;
   align-items: center;

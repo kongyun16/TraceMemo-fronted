@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import request from '@/request'
+import { watch, computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { message } from 'ant-design-vue'
 import {
@@ -8,7 +9,6 @@ import {
   archiveProject as archive,
 } from '@/api/projectController'
 import {
-  listProjectMembers as list,
   addProjectMember as add,
   removeProjectMember as remove,
   updateProjectMemberRole as role,
@@ -35,6 +35,21 @@ const canManage = computed(
 const managerCount = computed(
   () => members.value.filter((member) => member.projectRole === 'manager').length,
 )
+const memberQuery = reactive({ keyword: '', projectRole: undefined as string | undefined })
+const appliedMemberQuery = reactive({ ...memberQuery })
+const memberCurrent = ref(1)
+const memberPageSize = ref(10)
+const memberTotal = ref(0)
+const filteredMembers = computed(() => members.value)
+function searchMembers() {
+  Object.assign(appliedMemberQuery, memberQuery, { keyword: memberQuery.keyword.trim() })
+  memberCurrent.value = 1
+  void load()
+}
+function resetMembers() {
+  Object.assign(memberQuery, { keyword: '', projectRole: undefined })
+  searchMembers()
+}
 const columns = [
   { title: '成员', key: 'userName' },
   { title: '账号', dataIndex: 'userAccount' },
@@ -50,7 +65,22 @@ async function load() {
   loading.value = true
   failed.value = false
   try {
-    const [detail, memberList] = await Promise.all([get({ id }), list({ projectId: id })])
+    const [detail, memberList] = await Promise.all([
+      get({ id }),
+      request<{
+        code: number
+        message: string
+        data: { records: API.ProjectMemberVO[]; totalRow: number }
+      }>('/project/member/list/page', {
+        method: 'POST',
+        data: {
+          projectId: id,
+          ...appliedMemberQuery,
+          pageNum: memberCurrent.value,
+          pageSize: memberPageSize.value,
+        },
+      }),
+    ])
     if (detail.data.code === 40101 || memberList.data.code === 40101) {
       project.value = undefined
       members.value = []
@@ -58,7 +88,13 @@ async function load() {
       return
     }
     project.value = apiResult(detail.data)
-    members.value = apiResult(memberList.data)
+    const memberPage = apiResult(memberList.data)
+    members.value = memberPage.records
+    memberTotal.value = memberPage.totalRow
+    memberCurrent.value = Math.min(
+      memberCurrent.value,
+      Math.max(1, Math.ceil(memberTotal.value / memberPageSize.value)),
+    )
   } catch (error) {
     project.value = undefined
     members.value = []
@@ -136,6 +172,9 @@ async function removeMember(member: API.ProjectMemberVO) {
 async function archiveProject() {
   await mutate(async () => apiResult((await archive({ id })).data), '项目已归档')
 }
+watch([memberCurrent, memberPageSize], () => {
+  void load()
+})
 onMounted(load)
 </script>
 
@@ -184,11 +223,53 @@ onMounted(load)
               >添加成员</a-button
             ></template
           >
+          <a-form layout="inline" style="gap: 16px 0; margin-bottom: 24px" @finish="searchMembers">
+            <a-form-item label="账号或昵称"
+              ><a-input v-model:value="memberQuery.keyword" allow-clear
+            /></a-form-item>
+            <a-form-item label="项目角色"
+              ><a-select
+                v-model:value="memberQuery.projectRole"
+                allow-clear
+                placeholder="全部角色"
+                style="width: 140px"
+                :options="[
+                  { label: '项目经理', value: 'manager' },
+                  { label: '项目成员', value: 'member' },
+                ]"
+            /></a-form-item>
+            <a-form-item label="每页数量"
+              ><a-input-number
+                v-model:value="memberPageSize"
+                :min="1"
+                :max="100"
+                :precision="0"
+                @change="memberCurrent = 1"
+            /></a-form-item>
+            <a-form-item
+              ><a-space
+                ><a-button type="primary" html-type="submit">搜索</a-button
+                ><a-button @click="resetMembers">重置</a-button></a-space
+              ></a-form-item
+            >
+          </a-form>
           <a-table
             row-key="id"
             :columns="columns"
-            :data-source="members"
-            :pagination="{ pageSize: 10 }"
+            :data-source="filteredMembers"
+            :pagination="{
+              total: memberTotal,
+              current: memberCurrent,
+              pageSize: memberPageSize,
+              showSizeChanger: true,
+              showQuickJumper: true,
+              pageSizeOptions: ['10', '20', '50', '100'],
+              showTotal: (total: number) => '共 ' + total + ' 位成员',
+              onChange: (page: number, size: number) => {
+                memberCurrent = page
+                memberPageSize = size
+              },
+            }"
             :scroll="{ x: 620 }"
           >
             <template #bodyCell="{ column, record }">
@@ -205,13 +286,22 @@ onMounted(load)
               >
               <template v-else-if="column.key === 'projectRole'"
                 ><a-tag :color="record.projectRole === 'manager' ? 'blue' : 'default'">{{
-                  record.userId === project.creatorId ? '创建者' : record.projectRole === 'manager' ? '项目经理' : '项目成员'
+                  record.userId === project.creatorId
+                    ? '创建者'
+                    : record.projectRole === 'manager'
+                      ? '项目经理'
+                      : '项目成员'
                 }}</a-tag></template
               >
               <template v-else-if="column.key === 'action'">
                 <a-space
-                  v-if="canManage && record.userId !== project.creatorId &&
-                    (record.projectRole !== 'manager' || store.loginUser.id === project.creatorId || record.userId === store.loginUser.id)"
+                  v-if="
+                    canManage &&
+                    record.userId !== project.creatorId &&
+                    (record.projectRole !== 'manager' ||
+                      store.loginUser.id === project.creatorId ||
+                      record.userId === store.loginUser.id)
+                  "
                 >
                   <a-popconfirm
                     ok-text="确认"
