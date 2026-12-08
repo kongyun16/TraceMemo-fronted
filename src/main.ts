@@ -5,5 +5,6 @@ import 'ant-design-vue/dist/reset.css'
 import './assets/main.css'
 import App from './App.vue'
 import router from './router'
+import './access'
 
 createApp(App).use(createPinia()).use(router).use(Antd).mount('#app')

@@ -1,18 +1,52 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
+import { message } from 'ant-design-vue'
+import { userLogout } from '@/api/userController'
 import { RouterLink, useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
-const props = defineProps<{ menuItems: { key: string; label: string; to: RouteLocationRaw }[] }>()
+const logo = '/logo-tm.svg'
+import { useLoginStore } from '@/stores/LoginUserStore'
+
+const props = defineProps<{
+  menuItems: { key: string; label: string; to: RouteLocationRaw }[]
+}>()
+
 const route = useRoute()
 const router = useRouter()
+
 const selectedKeys = computed(() =>
   props.menuItems.filter(({ to }) => route.path === router.resolve(to).path).map(({ key }) => key),
 )
+
+const loginUserStore = useLoginStore()
+const displayName = computed(() => loginUserStore.loginUser.userName?.trim() || '用户')
+const loggingOut = ref(false)
+
+async function logout() {
+  if (loggingOut.value) return
+  loggingOut.value = true
+  try {
+    const { data } = await userLogout()
+    if (data.code !== 0 || data.data !== true) {
+      message.error(data.message || '退出登录失败，请重试')
+      return
+    }
+    loginUserStore.setLoginUser({})
+    message.success('已退出登录')
+  } catch {
+    message.error('退出登录请求失败，请稍后重试')
+    return
+  } finally {
+    loggingOut.value = false
+  }
+  await router.replace({ name: '用户登录' })
+}
 </script>
+
 <template>
   <a-layout-header class="global-header">
     <div class="header-inner">
       <RouterLink class="brand" :to="{ name: 'home' }">
-        <img src="/logo-tm.svg" alt="" width="34" height="34" />
+        <img :src="logo" alt="" width="34" height="34" />
         <span class="wordmark"><b>Trace</b>Memo<i aria-hidden="true">.</i></span>
       </RouterLink>
       <!-- 导航菜单 -->
@@ -23,10 +57,34 @@ const selectedKeys = computed(() =>
           </a-menu-item>
         </a-menu>
       </nav>
-      <div class="user-area"><span class="brand-note">记忆追溯</span></div>
+      <div class="user-area">
+        <span class="brand-note" aria-hidden="true">MAKE SOMETHING YOURS</span>
+        <a-dropdown v-if="loginUserStore.loginUser.id" :trigger="['hover', 'click']">
+          <button class="user-trigger" type="button" aria-label="用户菜单" aria-haspopup="menu">
+            <a-space>
+              <a-avatar :src="loginUserStore.loginUser.userAvatar">
+                {{ displayName.slice(0, 1) }}
+              </a-avatar>
+              <span>{{ displayName }}</span>
+            </a-space>
+          </button>
+          <template #overlay>
+            <a-menu>
+              <a-menu-item key="profile" @click="router.push({ name: '个人中心' })">
+                个人中心
+              </a-menu-item>
+              <a-menu-item key="logout" :disabled="loggingOut" @click="logout">
+                {{ loggingOut ? '正在退出…' : '退出登录' }}
+              </a-menu-item>
+            </a-menu>
+          </template>
+        </a-dropdown>
+        <a-button v-else type="primary" @click="router.push({ name: '用户登录' })"> 登录 </a-button>
+      </div>
     </div>
   </a-layout-header>
 </template>
+
 <style scoped>
 .global-header {
   height: auto;

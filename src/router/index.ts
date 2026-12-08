@@ -4,6 +4,37 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
+      path: '/user/login',
+      name: '用户登录',
+      component: () => import('@/pages/user/UserLoginPage.vue'),
+      meta: { title: '登录' },
+    },
+    {
+      path: '/user/register',
+      name: '用户注册',
+      component: () => import('@/pages/user/UserRegisterPage.vue'),
+      meta: { title: '注册' },
+    },
+    {
+      path: '/user/profile',
+      name: '个人中心',
+      component: () => import('@/pages/user/UserProfilePage.vue'),
+      meta: { title: '个人中心', requiresLogin: true },
+    },
+    {
+      path: '/admin/userManage',
+      name: '用户管理',
+      component: () => import('@/pages/admin/UserManagePage.vue'),
+      meta: { title: '用户管理', requiresLogin: true },
+    },
+    {
+      path: '/403',
+      name: '无权限',
+      component: () => import('@/pages/ForbiddenPage.vue'),
+      meta: { title: '无权限' },
+    },
+
+    {
       path: '/',
       name: 'home',
       component: () => import('../pages/HomeView.vue'),
