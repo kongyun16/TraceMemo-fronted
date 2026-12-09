@@ -4,6 +4,13 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
+      path: '/projects/:id/chat',
+      name: '项目对话',
+      component: () => import('@/pages/project/ProjectChatPage.vue'),
+      meta: { title: '项目对话', requiresLogin: true },
+    },
+
+    {
       path: '/projects/:id/audit',
       name: '候选事实审核',
       component: () => import('@/pages/project/DocumentExtractionPage.vue'),

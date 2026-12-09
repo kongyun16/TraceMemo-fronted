@@ -233,6 +233,9 @@ onMounted(load)
         <RouterLink :to="'/projects/' + id + '/audit'"
           ><a-button style="margin: 0 0 24px 12px">候选事实审核</a-button></RouterLink
         >
+        <RouterLink :to="{ name: '项目对话', params: { id } }"
+          ><a-button style="margin: 0 0 24px 12px">项目对话</a-button></RouterLink
+        >
         <a-card title="项目成员">
           <template #extra
             ><a-button v-if="canManage" type="primary" :disabled="busy" @click="startAdd"

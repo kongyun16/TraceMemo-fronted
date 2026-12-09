@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import HomeChatEntry from '@/components/HomeChatEntry.vue'
 import HeroParticleLogo from '@/components/HeroParticleLogo.vue'
 const lens = ref<{ x: number; y: number; width: number }>()
 const diameter = 132
@@ -67,6 +68,7 @@ function moveLens(event: PointerEvent) {
           class="mobile-break"
         />让每项承诺都有来源，让每次变更都能追溯。
       </p>
+      <HomeChatEntry />
     </section>
   </main>
 </template>
