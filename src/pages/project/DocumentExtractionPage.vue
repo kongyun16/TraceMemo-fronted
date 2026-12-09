@@ -3,6 +3,7 @@ import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { message } from 'ant-design-vue'
 import request from '@/request'
+import FactAuditPanel from '@/components/FactAuditPanel.vue'
 import { apiResult, reportError } from '@/utils/apiResult'
 import { getProject } from '@/api/projectController'
 
@@ -51,23 +52,11 @@ const extraction = ref<Extraction | null>(null)
 const paragraphs = ref<Paragraph[]>([])
 const loading = ref(false)
 const extracting = ref(false)
-const selected = ref<Candidate>()
-const opened = ref(false)
+const auditRefreshKey = ref(0)
 const project = ref<API.ProjectVO>()
 const canExtract = computed(
   () => project.value?.projectRole === 'manager' && project.value?.status === 'active',
 )
-const factTypeLabels: Record<string, string> = {
-  RESPONSIBLE_PERSON: '负责人',
-  DELIVERY_DATE: '交付日期',
-  CUSTOMER_PREFERENCE: '客户偏好',
-}
-const labels: Record<string, string> = {
-  ASSERTION: '明确陈述',
-  PLAN: '计划',
-  PROPOSAL: '未确认建议',
-  UNDETERMINED: '待定',
-}
 async function call<T>(url: string, options: object = {}) {
   return apiResult((await request<{ code: number; message: string; data: T }>(url, options)).data)
 }
@@ -130,8 +119,6 @@ let sequence = 0
 async function loadResult() {
   const token = ++sequence
   extraction.value = null
-  selected.value = undefined
-  opened.value = false
   paragraphs.value = []
   if (!documentId.value) return
   loading.value = true
@@ -143,6 +130,7 @@ async function loadResult() {
     if (token !== sequence) return
     extraction.value = result
     paragraphs.value = source
+    auditRefreshKey.value++
   } catch (error) {
     reportError(error)
   } finally {
@@ -159,6 +147,7 @@ async function extract() {
       timeout: 180000,
     })
     extraction.value = result
+    auditRefreshKey.value++
     if (result.status === 'READY') message.success('候选提取完成，结果尚待人工审核')
   } catch (error) {
     reportError(error)
@@ -166,10 +155,6 @@ async function extract() {
   } finally {
     extracting.value = false
   }
-}
-function inspect(candidate: Candidate) {
-  selected.value = candidate
-  opened.value = true
 }
 onBeforeUnmount(() => {
   sequence++
@@ -282,7 +267,7 @@ onMounted(initialize)
         <a-alert
           type="info"
           show-icon
-          message="以下内容为AI提取候选，尚未审核生效。"
+          message="提取完成。请在候选审核中核对原文，已确认结果可在项目记忆中查看。"
           class="notice"
         />
         <a-alert
@@ -292,31 +277,6 @@ onMounted(initialize)
           :message="warning"
           class="notice"
         />
-        <a-table
-          :data-source="extraction.result?.candidates"
-          :pagination="{ pageSize: 10, showSizeChanger: true }"
-          :scroll="{ x: 750 }"
-        >
-          <a-table-column title="类型"
-            ><template #default="{ record }">{{
-              factTypeLabels[record.factType] || '未分类'
-            }}</template></a-table-column
-          >
-          <a-table-column title="主体" data-index="subject" /><a-table-column
-            title="属性"
-            data-index="attribute"
-          /><a-table-column title="候选内容" data-index="value" />
-          <a-table-column title="原文性质"
-            ><template #default="{ record }"
-              ><a-tag>{{ labels[record.nature] || record.nature }}</a-tag></template
-            ></a-table-column
-          >
-          <a-table-column title="操作"
-            ><template #default="{ record }"
-              ><a-button type="link" @click="inspect(record)">核对原文</a-button></template
-            ></a-table-column
-          >
-        </a-table>
       </template>
       <a-empty
         v-else-if="!loading && !extracting && !extraction"
@@ -324,25 +284,12 @@ onMounted(initialize)
         style="margin-top: 40px"
       />
     </a-spin>
-    <a-drawer v-model:open="opened" title="候选与原文依据" width="min(780px,100vw)">
-      <template v-if="selected">
-        <h2>{{ selected.subject }} · {{ selected.attribute }}</h2>
-        <p>{{ selected.value }}</p>
-        <a-tag>{{ labels[selected.nature] }}</a-tag>
-        <section v-for="evidence in selected.evidence" :key="evidence.paragraphId" class="evidence">
-          <h3>
-            第 {{ paragraphs.find((item) => item.id === evidence.paragraphId)?.paragraphNumber }} 段
-          </h3>
-          <blockquote>{{ evidence.quote }}</blockquote>
-          <p class="original">
-            {{
-              paragraphs.find((item) => item.id === evidence.paragraphId)?.content ||
-              '原文已变化，请重新确认来源'
-            }}
-          </p>
-        </section>
-      </template>
-    </a-drawer>
+    <FactAuditPanel
+      :project-id="projectId"
+      :document-id="documentId"
+      :can-review="canExtract"
+      :refresh-key="auditRefreshKey"
+    />
   </section>
 </template>
 <style scoped>
