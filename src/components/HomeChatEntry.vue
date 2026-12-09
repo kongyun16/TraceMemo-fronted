@@ -1,33 +1,91 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { SendOutlined, MessageOutlined, ArrowRightOutlined } from '@ant-design/icons-vue'
-import { listMyProjects } from '@/api/projectController'
+import { SendOutlined, MessageOutlined, FolderOutlined, SwapOutlined } from '@ant-design/icons-vue'
+import { getProject } from '@/api/projectController'
 import { apiResult, reportError } from '@/utils/apiResult'
 import { useLoginStore } from '@/stores/LoginUserStore'
-import { createChat, listChats, type ChatSession } from '@/services/projectChat'
+import { createChat } from '@/services/projectChat'
+import request from '@/request'
 const router = useRouter()
 const store = useLoginStore()
 const projects = ref<API.ProjectVO[]>([])
 const projectId = ref<number>()
+const selectedProject = ref<API.ProjectVO>()
+const pickerOpen = ref(false)
+const keyword = ref('')
+const appliedKeyword = ref('')
+const current = ref(1)
+const pageSize = ref(8)
+const total = ref(0)
+const pickerLoading = ref(false)
+const pickerFailed = ref(false)
+let searchSequence = 0
 const question = ref('')
-const sessions = ref<ChatSession[]>([])
 const sending = ref(false)
 const loading = ref(false)
+async function loadProjects() {
+  const sequence = ++searchSequence
+  pickerLoading.value = true
+  pickerFailed.value = false
+  try {
+    const response = await request<{
+      code: number
+      message: string
+      data: { records: API.ProjectVO[]; totalRow: number }
+    }>('/project/list/page', {
+      method: 'POST',
+      data: { projectName: appliedKeyword.value, pageNum: current.value, pageSize: pageSize.value },
+    })
+    const page = apiResult(response.data)
+    if (sequence !== searchSequence) return
+    projects.value = page.records
+    total.value = page.totalRow
+  } catch (error) {
+    if (sequence === searchSequence) {
+      pickerFailed.value = true
+      reportError(error)
+    }
+  } finally {
+    if (sequence === searchSequence) pickerLoading.value = false
+  }
+}
 async function load() {
-  if (!store.loginUser.id) return
+  if (!store.loginUser.id) {
+    selectedProject.value = undefined
+    projectId.value = undefined
+    projects.value = []
+    return
+  }
   loading.value = true
   try {
-    projects.value = apiResult((await listMyProjects()).data)
+    await loadProjects()
     const remembered = Number(localStorage.getItem('tracememo:last-project:' + store.loginUser.id))
-    projectId.value =
-      projects.value.find((project) => project.id === remembered)?.id ?? projects.value[0]?.id
-    sessions.value = (await listChats()).slice(0, 3)
+    let project = projects.value.find((item) => item.id === remembered)
+    if (!project && Number.isSafeInteger(remembered) && remembered > 0) {
+      const response = await getProject({ id: remembered })
+      if (response.data.code === 0) project = response.data.data
+    }
+    selectProject(project || projects.value[0])
   } catch (error) {
     reportError(error)
   } finally {
     loading.value = false
   }
+}
+function selectProject(project?: API.ProjectVO) {
+  selectedProject.value = project
+  projectId.value = project?.id
+  pickerOpen.value = false
+}
+function openPicker() {
+  pickerOpen.value = true
+  void loadProjects()
+}
+function searchProjects() {
+  appliedKeyword.value = keyword.value.trim()
+  current.value = 1
+  void loadProjects()
 }
 async function send() {
   if (!store.loginUser.id) {
@@ -61,16 +119,16 @@ onMounted(load)
   <section class="chat-entry" aria-label="项目记忆问答">
     <div class="composer">
       <div class="composer-top">
-        <a-select
+        <button
           v-if="store.loginUser.id"
-          v-model:value="projectId"
-          :loading="loading"
-          placeholder="选择项目"
-          :options="projects.map((project) => ({ value: project.id, label: project.projectName }))"
-          show-search
-          option-filter-prop="label"
-          style="min-width: 200px; max-width: 100%"
-        /><span v-else class="scope"><MessageOutlined /> 项目记忆问答</span
+          class="project-switch"
+          :disabled="sending || loading"
+          aria-label="切换项目"
+          @click="openPicker"
+        >
+          <FolderOutlined /><span>{{ selectedProject?.projectName || '选择项目' }}</span
+          ><SwapOutlined /></button
+        ><span v-else class="scope"><MessageOutlined /> 项目记忆问答</span
         ><span class="scope">基于已确认记忆</span>
       </div>
       <a-textarea
@@ -96,24 +154,63 @@ onMounted(load)
         >
       </div>
     </div>
-    <p v-if="store.loginUser.id && !loading && !projects.length" class="no-project">
+    <p
+      v-if="store.loginUser.id && !loading && !selectedProject && !pickerFailed"
+      class="no-project"
+    >
       还没有可访问的项目，<RouterLink :to="{ name: '我的项目' }">先创建项目</RouterLink>。
     </p>
-    <div v-if="sessions.length" class="recent">
-      <h2>最近对话</h2>
-      <RouterLink
-        v-for="session in sessions"
-        :key="session.id"
-        :to="{
-          name: '项目对话',
-          params: { id: session.projectId },
-          query: { sessionId: session.id },
-        }"
-        class="recent-item"
-        ><MessageOutlined /><span>{{ session.title }}</span
-        ><ArrowRightOutlined
-      /></RouterLink>
-    </div>
+    <a-modal v-model:open="pickerOpen" title="选择项目" :footer="null" :width="720">
+      <a-form layout="inline" class="project-search">
+        <a-form-item label="项目名称"
+          ><a-input
+            v-model:value="keyword"
+            allow-clear
+            placeholder="搜索你参与的项目"
+            @press-enter="searchProjects"
+            @change="!keyword.trim() && searchProjects()"
+        /></a-form-item>
+        <a-form-item><a-button type="primary" @click="searchProjects">搜索</a-button></a-form-item>
+      </a-form>
+      <a-spin :spinning="pickerLoading">
+        <a-result v-if="pickerFailed" status="warning" title="项目加载失败"
+          ><template #extra><a-button @click="loadProjects">重试</a-button></template></a-result
+        >
+        <div v-else-if="projects.length" class="project-options">
+          <button
+            v-for="project in projects"
+            :key="project.id"
+            class="project-option"
+            :class="{ selected: project.id === projectId }"
+            @click="selectProject(project)"
+          >
+            <div>
+              <FolderOutlined /><strong>{{ project.projectName }}</strong>
+            </div>
+            <p>{{ project.description || '暂无项目简介' }}</p>
+            <span>{{
+              project.id === projectId
+                ? '当前项目'
+                : project.status === 'archived'
+                  ? '已归档 · 可查询记忆'
+                  : '进入项目对话'
+            }}</span>
+          </button>
+        </div>
+        <a-empty v-else description="暂无符合条件的项目" />
+      </a-spin>
+      <a-pagination
+        v-if="total"
+        v-model:current="current"
+        :page-size="pageSize"
+        :total="total"
+        :show-size-changer="false"
+        :show-total="(count: number) => '共 ' + count + ' 个项目'"
+        style="margin-top: 20px; text-align: right"
+        @change="loadProjects"
+      />
+      <RouterLink :to="{ name: '我的项目' }" class="manage-projects">前往我的项目</RouterLink>
+    </a-modal>
   </section>
 </template>
 <style scoped>
@@ -154,27 +251,98 @@ onMounted(load)
 .send-button {
   border-radius: 10px;
 }
-.recent {
-  margin-top: 24px;
-}
-.recent h2 {
-  font-size: 13px;
-  color: #7a899d;
-  font-weight: 500;
-}
-.recent-item {
-  display: flex;
+.project-switch {
+  display: inline-flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid #edf1f7;
-  color: #536984;
+  max-width: min(420px, 100%);
+  padding: 10px 14px;
+  border: 1px solid #dce5f0;
+  border-radius: 10px;
+  background: #f8fafd;
+  color: #425e82;
+  cursor: pointer;
+  font: inherit;
 }
-.recent-item span:nth-child(2) {
-  flex: 1;
+.project-switch:hover {
+  border-color: #9ab6dc;
+  background: #f1f6fd;
+}
+.project-switch:focus-visible,
+.project-option:focus-visible {
+  outline: 3px solid #9ab6dc;
+  outline-offset: 3px;
+}
+.project-switch > span:nth-child(2) {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.project-search {
+  gap: 12px;
+  margin: 20px 0;
+}
+.project-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  max-height: 420px;
+  overflow: auto;
+  padding: 4px;
+}
+.project-option {
+  padding: 18px;
+  text-align: left;
+  border: 1px solid #e1e8f1;
+  border-radius: 12px;
+  background: white;
+  cursor: pointer;
+  min-width: 0;
+  font: inherit;
+}
+.project-option:hover {
+  border-color: #9ab6dc;
+  background: #f8fbff;
+}
+.project-option.selected {
+  border-color: #8badde;
+  background: #f0f6ff;
+}
+.project-option > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #29466a;
+}
+.project-option strong {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.project-option p {
+  height: 38px;
+  overflow: hidden;
+  font-size: 12px;
+  color: #7d8ca1;
+  line-height: 1.6;
+}
+.project-option > span {
+  font-size: 12px;
+  color: #57779e;
+}
+.manage-projects {
+  display: inline-block;
+  margin-top: 20px;
+}
+@media (max-width: 520px) {
+  .project-options {
+    grid-template-columns: 1fr;
+  }
+  .project-search {
+    display: flex;
+    flex-direction: column;
+  }
 }
 .no-project {
   color: #64748b;
