@@ -1,4 +1,4 @@
-import router from './router'
+import router from './router/router'
 import { useLoginStore } from './stores/LoginUserStore'
 
 // 本次应用启动时只恢复一次登录状态，后续导航复用 Store 中的用户信息。

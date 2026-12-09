@@ -4,6 +4,20 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
+      path: '/projects/:id/audit',
+      name: '候选事实审核',
+      component: () => import('@/pages/project/AiAuditPage.vue'),
+      meta: { title: '候选事实审核', requiresLogin: true },
+    },
+
+    {
+      path: '/projects/:id/documents',
+      name: '项目资料',
+      component: () => import('@/pages/project/DocumentManagePage.vue'),
+      meta: { title: '项目资料', requiresLogin: true },
+    },
+
+    {
       path: '/projects',
       name: '我的项目',
       component: () => import('@/pages/project/ProjectListPage.vue'),

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TraceMemo · 按钮实验室</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f8;color:#202b3d;font:15px Inter,"Microsoft YaHei",sans-serif}
+main{max-width:1120px;margin:0 auto;padding:64px 28px}header{display:flex;justify-content:space-between;align-items:end;margin-bottom:36px}h1{font-size:32px;letter-spacing:-1px;margin:0 0 12px}header p{color:#6e798b;margin:0;line-height:1.8}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:22px}.card{border:1px solid #e1e5ec;border-radius:20px;background:white;padding:30px;min-width:0}h2{font-size:19px;margin:0 0 10px}.description{color:#7b8494;line-height:1.8;margin:0 0 28px;min-height:50px}.buttons{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+button{font:inherit;font-weight:500;cursor:pointer;border:0;min-height:42px;border-radius:9px;padding:10px 17px;display:inline-flex;align-items:center;justify-content:center;gap:9px;transition:background .18s,box-shadow .18s,transform .18s}
+button:hover{transform:translateY(-2px)}button:active{transform:translateY(1px)}button:focus-visible{outline:3px solid #9fb9eb;outline-offset:4px}svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.primary{margin-bottom:16px}.sub{display:flex;gap:10px;flex-wrap:wrap}
+.ink .primary{background:#243044;color:white;box-shadow:0 3px 5px #24304418}.ink .yes{background:#edf6f1;color:#26724b}.ink .no{background:white;color:#b55858;box-shadow:inset 0 0 0 1px #e6cfcf}.ink .view{background:white;color:#58667a}
+.outline button{background:white;box-shadow:inset 0 0 0 1px #dce2e9}.outline .primary{color:#3d6294;border:1px solid #acc0dc;box-shadow:0 2px 3px #24304408}.outline .yes{color:#387658}.outline .no{color:#b25e65}.outline .view{color:#67768a}.outline button:hover{background:#f7f9fc}
+.soft .primary{background:#eeeafb;color:#66509e}.soft .yes{background:#e8f5ee;color:#347659}.soft .no{background:#fbeeee;color:#b66168}.soft .view{background:#f1f3f7;color:#647187}.soft button:hover{filter:brightness(.97)}
+.depth .primary{color:white;background:linear-gradient(#3e6378,#294c61);box-shadow:inset 0 1px 0 #ffffff35,0 3px 0 #183646,0 5px 8px #294c6118}.depth .yes{background:#fff;color:#3c745d;box-shadow:inset 0 0 0 1px #d6e6df,0 2px 0 #d6e6df}.depth .no{background:#fff;color:#ad6767;box-shadow:inset 0 0 0 1px #eadbdb,0 2px 0 #eadbdb}.depth .view{background:#f1f4f6;color:#607485}
+.caption{border-top:1px solid #edf0f4;margin-top:28px;padding-top:18px;color:#8791a1;font-size:12px}.scene{margin-top:28px;background:#fff;border:1px solid #e1e5ec;border-radius:20px;padding:28px}.scene header{margin:0 0 20px}.scene h2{margin:0}.fact{display:flex;gap:24px;justify-content:space-between;align-items:center;padding:20px;background:#f7f9fb;border-radius:12px}.fact p{color:#6b778a;font-size:13px;margin-bottom:0}.choice{padding:6px 12px;font-size:12px;color:#64748b;background:#eef2f7;min-height:30px}.selected{background:#e5edf8;color:#365d91}#feedback{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);padding:12px 22px;border-radius:10px;background:#243044;color:white;opacity:0;pointer-events:none;transition:opacity .2s}
+@media(max-width:760px){main{padding:32px 18px}.grid{grid-template-columns:1fr}header,.fact{align-items:flex-start;flex-direction:column}.card{padding:24px}}
+@media(prefers-reduced-motion:reduce){button{transition:none}button:hover{transform:none}}
+</style></head><body><main>
+<header><div><h1>按钮，也可以安静一点。</h1><p>四种风格，用同一组审核操作对比。点击“放入场景”查看实际组合。</p></div><span style="color:#8b95a5;font-size:13px">TraceMemo / 交互预览</span></header>
+<div class="grid" id="grid"></div>
+<section class="scene"><header><h2>在审核页面里看看</h2><span id="styleName" style="color:#7d8798">墨色主按钮</span></header><div class="fact"><div><strong>资料管理模块 · 联调截止日期</strong><p>2026年12月15日 · 来源于项目周会纪要，第3段</p></div><div id="sceneButtons" class="buttons ink"></div></div></section>
+</main><div id="feedback" role="status"></div>
+<script>
+const icons={extract:'<path d="m9 3 1.8 5.2L16 10l-5.2 1.8L9 17l-1.8-5.2L2 10l5.2-1.8L9 3Z"/><path d="m18 2 .8 2.2L21 5l-2.2.8L18 8l-.8-2.2L15 5l2.2-.8L18 2Z"/>',yes:'<path d="m5 12 4 4L19 6"/>',no:'<path d="m6 6 12 12M18 6 6 18"/>',view:'<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>'};
+const button=(kind,label)=>'<button class="'+kind+'" onclick="notify(this.textContent)"><svg viewBox="0 0 24 24" aria-hidden="true">'+icons[kind]+'</svg>'+label+'</button>';
+const styles=[['ink','墨色主按钮','深灰蓝承接主要操作，绿色柔和地表示通过，驳回保留细边框。','适合克制、偏专业的审核工作台。'],['outline','轻边框','以白底和细边框为主，减少大块色彩，靠文字颜色区分操作。','适合信息密集的表格和工具栏。'],['soft','柔和色块','淡紫用于提取，浅绿用于通过，浅红用于驳回，边缘更轻。','适合希望保留色彩、又不想刺眼的界面。'],['depth','微立体','低饱和蓝绿色搭配轻微底部阴影，按下时有清晰反馈。','适合少量重点动作，视觉存在感更强。']];
+document.getElementById('grid').innerHTML=styles.map(([id,name,desc,note])=>'<section class="card '+id+'"><h2>'+name+'</h2><p class="description">'+desc+'</p>'+button('extract','提取候选事实').replace('class="extract"','class="primary"')+'<div class="sub">'+button('yes','审核通过')+button('no','驳回')+button('view','查看原文')+'</div><div class="caption">'+note+' <button class="choice" onclick="choose(this.closest(&quot;.card&quot;).classList[1],this.closest(&quot;.card&quot;).querySelector(&quot;h2&quot;).textContent)">放入场景 ↓</button></div></section>').join('');
+let timer;function notify(label){const node=document.getElementById('feedback');node.textContent='已点击“'+label+'” · 样式演示';node.style.opacity=1;clearTimeout(timer);timer=setTimeout(()=>node.style.opacity=0,1600)}
+function choose(id,name){const target=document.getElementById('sceneButtons');target.className='buttons '+id;target.innerHTML=button('yes','审核通过')+button('no','驳回')+button('view','查看原文');document.getElementById('styleName').textContent=name;document.querySelectorAll('.choice').forEach(b=>b.classList.toggle('selected',b.closest('.card').classList.contains(id)))}
+choose('ink','墨色主按钮');
+</script></body></html>

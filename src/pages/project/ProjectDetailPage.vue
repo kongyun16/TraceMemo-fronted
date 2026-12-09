@@ -190,7 +190,7 @@ onMounted(load)
 
 <template>
   <section>
-    <RouterLink :to="{ name: '我的项目' }" class="back-link">← 我的项目</RouterLink>
+    <RouterLink :to="{ name: '我的项目' }" class="back-link">← 返回我的项目</RouterLink>
     <a-spin :spinning="loading">
       <a-result v-if="failed" status="warning" title="项目加载失败"
         ><template #extra><a-button @click="load">重试</a-button></template></a-result
@@ -202,9 +202,9 @@ onMounted(load)
               ><a-tag :color="project.status === 'active' ? 'blue' : 'default'">{{
                 project.status === 'active' ? '进行中' : '已归档'
               }}</a-tag
-              ><span class="role-note">{{
+              ><a-tag class="project-role-tag">{{
                 project.projectRole === 'manager' ? '项目经理' : '项目成员'
-              }}</span></a-space
+              }}</a-tag></a-space
             >
             <h1>{{ project.projectName }}</h1>
             <p>{{ project.description || '暂无项目简介' }}</p>
@@ -227,6 +227,12 @@ onMounted(load)
           show-icon
           class="archive-note"
         />
+        <RouterLink :to="'/projects/' + id + '/documents'"
+          ><a-button type="primary" style="margin-bottom: 24px">项目资料</a-button></RouterLink
+        >
+        <RouterLink :to="'/projects/' + id + '/audit'"
+          ><a-button style="margin: 0 0 24px 12px">候选事实审核</a-button></RouterLink
+        >
         <a-card title="项目成员">
           <template #extra
             ><a-button v-if="canManage" type="primary" :disabled="busy" @click="startAdd"
@@ -389,9 +395,36 @@ onMounted(load)
 
 <style scoped>
 .back-link {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 16px;
   margin-bottom: 24px;
-  color: #526c8c;
+  border: 1px solid #d7e0eb;
+  border-radius: 10px;
+  background: #fff;
+  color: #425b78;
+  font-size: 15px;
+  font-weight: 500;
+  transition:
+    background-color 0.18s,
+    border-color 0.18s;
+}
+.back-link:hover {
+  background: #f0f5fc;
+  border-color: #91b5e2;
+}
+.back-link:focus-visible {
+  outline: 3px solid #91bfff;
+  outline-offset: 3px;
+}
+.project-role-tag {
+  margin-inline-end: 0;
+  padding-inline: 10px;
+  border-color: #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+  color: #52647b;
 }
 .project-heading {
   display: flex;
