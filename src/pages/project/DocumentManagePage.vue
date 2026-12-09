@@ -219,6 +219,16 @@ onMounted(load)
         ><template #default="{ record }"
           ><a-space>
             <a-button type="link" :disabled="busy" @click="view(record)">查看原文</a-button>
+            <RouterLink
+              v-if="record.status === 'READY'"
+              :to="{
+                name: '候选事实审核',
+                params: { id: projectId },
+                query: { documentId: record.id },
+              }"
+            >
+              <a-button type="link">{{ canManage ? '提取候选' : '查看候选' }}</a-button>
+            </RouterLink>
             <a-button
               v-if="canManage && record.status === 'FAILED'"
               type="link"

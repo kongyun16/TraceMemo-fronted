@@ -6,7 +6,7 @@ const router = createRouter({
     {
       path: '/projects/:id/audit',
       name: '候选事实审核',
-      component: () => import('@/pages/project/AiAuditPage.vue'),
+      component: () => import('@/pages/project/DocumentExtractionPage.vue'),
       meta: { title: '候选事实审核', requiresLogin: true },
     },
 
