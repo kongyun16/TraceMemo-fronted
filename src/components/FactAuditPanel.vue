@@ -13,6 +13,7 @@ interface Candidate {
   nature: string
   evidenceJson: string
   status: 'PENDING' | 'APPROVED' | 'REJECTED'
+  effectiveState?: 'ACTIVE' | 'REVOKED' | 'SUPERSEDED'
   reviewReason?: string
   reviewerId?: number
   reviewedAt?: string
@@ -80,6 +81,16 @@ const labels: Record<string, string> = {
   APPROVE: '确认',
   REVOKE: '撤销',
   REJECT: '驳回',
+}
+const effectiveLabels: Record<string, string> = {
+  ACTIVE: '当前有效',
+  REVOKED: '已撤销',
+  SUPERSEDED: '已被替代',
+}
+function candidateLabel(candidate: Candidate) {
+  return candidate.status === 'APPROVED'
+    ? effectiveLabels[candidate.effectiveState || ''] || '已通过'
+    : labels[candidate.status]
 }
 const natureLabels: Record<string, string> = {
   ASSERTION: '明确陈述',
@@ -244,17 +255,17 @@ watch(
               natureLabels[record.nature]
             }}</template></a-table-column
           >
-          <a-table-column title="状态"
+          <a-table-column title="当前状态"
             ><template #default="{ record }"
               ><a-tag
                 :color="
                   record.status === 'PENDING'
                     ? 'gold'
-                    : record.status === 'APPROVED'
+                    : record.status === 'APPROVED' && record.effectiveState === 'ACTIVE'
                       ? 'green'
                       : 'default'
                 "
-                >{{ labels[record.status] }}</a-tag
+                >{{ candidateLabel(record) }}</a-tag
               ></template
             ></a-table-column
           >
@@ -370,7 +381,8 @@ watch(
           >
         </template>
         <template v-else-if="selected.status !== 'PENDING'"
-          ><h3>审核结果</h3>
+          ><h3>历史审核结果</h3>
+          <a-tag v-if="selected.status === 'APPROVED'">{{ candidateLabel(selected) }}</a-tag>
           <p>
             {{ labels[selected.status] }} · 审核人ID {{ selected.reviewerId }} ·
             {{ selected.reviewedAt }}
